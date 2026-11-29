@@ -88,6 +88,32 @@ def test_averaging_keeps_zero_weight_expert_without_leaking_an_absent_nan(fusion
     assert torch.equal(mean.grad[2], torch.zeros_like(mean.grad[2]))
 
 
+def test_barycenter_zero_weight_expert_with_large_log_var_stays_finite():
+    # exp(0.5 * 200) overflows float32. The zero-weight expert must not turn the
+    # fused log-variance into 0 * inf = NaN, and its weight gradient stays finite.
+    mean = torch.zeros(2, 1, 1)
+    log_var = torch.tensor([[[200.0]], [[0.0]]])
+    weights = torch.tensor([0.0, 1.0], requires_grad=True)
+
+    _, fused_log_var = wasserstein_barycenter(mean, log_var, weights=weights)
+    fused_log_var.sum().backward()
+
+    torch.testing.assert_close(fused_log_var, torch.zeros_like(fused_log_var))
+    assert torch.isfinite(weights.grad).all()
+    assert weights.grad[0] > 0.0
+
+
+def test_barycenter_zero_std_experts_hit_the_floor():
+    # Every weighted std is 0: the fused log-variance is the floor, with zero gradient.
+    log_var = torch.full((2, 1, 1), float("-inf"), requires_grad=True)
+
+    _, fused_log_var = wasserstein_barycenter(torch.zeros(2, 1, 1), log_var)
+    fused_log_var.sum().backward()
+
+    torch.testing.assert_close(fused_log_var, torch.full_like(fused_log_var, 2.0 * math.log(1e-8)))
+    assert torch.equal(log_var.grad, torch.zeros_like(log_var.grad))
+
+
 @pytest.mark.parametrize("fusion", [mixture_of_experts, wasserstein_barycenter])
 def test_averaging_zero_effective_weight_falls_back_to_equal_share(fusion):
     mean = torch.tensor([[[2.0]], [[6.0]]])

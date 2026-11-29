@@ -18,6 +18,7 @@ Named-input fusion is adapted from https://github.com/pykale/cancer. Gaussian av
 adapted from https://github.com/pykale/cardiac.
 """
 
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -1079,8 +1080,23 @@ def wasserstein_barycenter(
     """
     expert_mean, expert_log_var, share = _gaussian_averaging_inputs(mean, log_var, mask, weights)
     joint_mean = (share * expert_mean).sum(dim=0)
-    joint_std = (share * torch.exp(0.5 * expert_log_var)).sum(dim=0)
-    return joint_mean.to(mean.dtype), (2.0 * torch.log(joint_std.clamp_min(1e-8))).to(mean.dtype)
+    # Sum the standard deviations in log space, relative to the largest log-std
+    # with a share, so exp() cannot overflow to inf for an expert with a share.
+    # A zero-share expert adds nothing to the value, but 0 * inf is NaN, so its
+    # exponent is capped. Past the cap its weight derivative is clipped: it stays
+    # finite and keeps its sign, but is smaller than the exact value.
+    log_std = 0.5 * expert_log_var
+    weighted = share > 0
+    peak = torch.where(weighted, log_std, torch.full_like(log_std, -math.inf)).amax(dim=0).detach()
+    # The shift cancels out, so any finite value works; this avoids inf - inf.
+    peak = torch.where(torch.isfinite(peak), peak, torch.zeros_like(peak))
+    exponent = log_std - peak
+    cap = 0.5 * math.log(torch.finfo(exponent.dtype).max)
+    exponent = torch.where(weighted, exponent, exponent.clamp_max(cap))
+    # The sum is 0 only when every weighted std is 0; the floor below applies then.
+    total = (share * torch.exp(exponent)).sum(dim=0).clamp_min(torch.finfo(exponent.dtype).tiny)
+    joint_log_std = peak + torch.log(total)
+    return joint_mean.to(mean.dtype), (2.0 * joint_log_std.clamp_min(math.log(1e-8))).to(mean.dtype)
 
 
 def expert_groups(num_experts: int, num_groups: int) -> list[list[int]]:
