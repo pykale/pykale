@@ -963,12 +963,10 @@ def _gaussian_averaging_inputs(
     present = _gaussian_presence(mean, log_var, mask)
     dtype = torch.promote_types(mean.dtype, torch.float32)
     share = _gaussian_share(present, weights, dtype).unsqueeze(-1)
-    # A zero share must suppress absent NaNs as well as their gradients, but a
-    # present expert whose weight is exactly zero also has a zero share. Keep the
-    # parameters of every present expert, as well as every expert with a share,
-    # so the gradient path to a zero-valued weight survives (a weight that
-    # reaches zero can otherwise never move away from it). See GH issue #622.
-    keep = present.unsqueeze(-1) | (share > 0)
+    # A zero share must suppress absent NaNs and their gradients. A present expert with a zero weight keeps its
+    # finite parameters, so its weight gets the correct gradient and can move away from zero (#622).
+    finite = torch.isfinite(mean) & torch.isfinite(log_var)
+    keep = (share > 0) | (present.unsqueeze(-1) & finite)
     mean = torch.where(keep, mean.to(dtype), torch.zeros((), dtype=dtype, device=mean.device))
     log_var = torch.where(keep, log_var.to(dtype), torch.zeros((), dtype=dtype, device=mean.device))
     return mean, log_var, share
@@ -1080,22 +1078,25 @@ def wasserstein_barycenter(
     """
     expert_mean, expert_log_var, share = _gaussian_averaging_inputs(mean, log_var, mask, weights)
     joint_mean = (share * expert_mean).sum(dim=0)
-    # Sum the standard deviations in log space, relative to the largest log-std
-    # with a share, so exp() cannot overflow to inf for an expert with a share.
-    # A zero-share expert adds nothing to the value, but 0 * inf is NaN, so its
-    # exponent is capped. Past the cap its weight derivative is clipped: it stays
-    # finite and keeps its sign, but is smaller than the exact value.
+    # Sum the standard deviations in log space, shifted by the largest weighted log-std so exp() cannot overflow.
     log_std = 0.5 * expert_log_var
     weighted = share > 0
     peak = torch.where(weighted, log_std, torch.full_like(log_std, -math.inf)).amax(dim=0).detach()
     # The shift cancels out, so any finite value works; this avoids inf - inf.
     peak = torch.where(torch.isfinite(peak), peak, torch.zeros_like(peak))
     exponent = log_std - peak
+    weighted_total = (share * torch.exp(torch.where(weighted, exponent, torch.full_like(exponent, -math.inf)))).sum(0)
+    # A zero-share expert adds nothing to the value, but its weight derivative is exp(exponent) / total. Cap its
+    # exponent relative to the total so that derivative stays finite; past the cap it is clipped but keeps its sign.
     cap = 0.5 * math.log(torch.finfo(exponent.dtype).max)
-    exponent = torch.where(weighted, exponent, exponent.clamp_max(cap))
-    # The sum is 0 only when every weighted std is 0; the floor below applies then.
-    total = (share * torch.exp(exponent)).sum(dim=0).clamp_min(torch.finfo(exponent.dtype).tiny)
-    joint_log_std = peak + torch.log(total)
+    limit = torch.log(weighted_total.detach()) + cap
+    exponent = torch.where(weighted, exponent, torch.minimum(exponent, limit))
+    total = (share * torch.exp(exponent)).sum(dim=0)
+    # The total is 0 only when every weighted std is 0. Take the log of 1 there so backward stays finite, and let
+    # the floor below set the value. Positive totals, including subnormal ones, are used as they are.
+    positive = total > 0
+    log_total = torch.log(torch.where(positive, total, torch.ones_like(total)))
+    joint_log_std = torch.where(positive, peak + log_total, torch.full_like(total, -math.inf))
     return joint_mean.to(mean.dtype), (2.0 * joint_log_std.clamp_min(math.log(1e-8))).to(mean.dtype)
 
 
