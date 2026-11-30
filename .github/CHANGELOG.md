@@ -1,3 +1,11 @@
+# Version  0.2.3
+
+#### Other Changes
+
+* [#621](https://github.com/pykale/pykale/pull/621): Release 0.2.2
+* [#624](https://github.com/pykale/pykale/pull/624): Remove pandas version constraint
+* [#630](https://github.com/pykale/pykale/pull/630): Cap torch below 2.13 and drop Python 3.10 support
+
 # Version  0.2.2
 
 #### New Features
