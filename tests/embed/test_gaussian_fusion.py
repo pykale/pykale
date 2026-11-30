@@ -67,6 +67,23 @@ def test_averaging_zero_weight_expert_keeps_its_gradient(fusion):
     torch.testing.assert_close(weights.grad, torch.tensor([10.0, 0.0]))
 
 
+@pytest.mark.parametrize(
+    "fusion, expected_weight_grad",
+    [(mixture_of_experts, math.log(9.0)), (wasserstein_barycenter, 4.0)],
+)
+def test_averaging_zero_weight_expert_keeps_log_variance_gradients(fusion, expected_weight_grad):
+    mean = torch.zeros(2, 1, 1)
+    log_var = torch.tensor([[[math.log(9.0)]], [[0.0]]], requires_grad=True)
+    weights = torch.tensor([0.0, 1.0], requires_grad=True)
+
+    _, fused_log_var = fusion(mean, log_var, weights=weights)
+    fused_log_var.sum().backward()
+
+    torch.testing.assert_close(fused_log_var, torch.zeros_like(fused_log_var))
+    torch.testing.assert_close(weights.grad, torch.tensor([expected_weight_grad, 0.0]))
+    torch.testing.assert_close(log_var.grad, torch.tensor([[[0.0]], [[1.0]]]))
+
+
 @pytest.mark.parametrize("fusion", [mixture_of_experts, wasserstein_barycenter])
 def test_averaging_keeps_zero_weight_expert_without_leaking_an_absent_nan(fusion):
     # The zero-weight present expert (index 0) keeps its gradient. The masked-absent NaN expert (index 2) reaches
