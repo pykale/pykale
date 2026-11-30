@@ -171,10 +171,8 @@ class CNNTransformerTrainer(BaseNNTrainer):
         loss, _ = losses.cross_entropy_logits(y_hat, y)
         num_classes = y_hat.shape[-1]
         topks = [1]
-        if num_classes >= 5:
-            topks.append(5)
-        elif num_classes > 1:
-            topks.append(num_classes)
+        if num_classes > 1:
+            topks.append(min(5, num_classes))
         accs = losses.topk_accuracy(y_hat, y, topk=tuple(topks))
         top1 = accs[0].double().mean()
         top5 = accs[1].double().mean() if len(accs) > 1 else top1  # fallback if only top1
