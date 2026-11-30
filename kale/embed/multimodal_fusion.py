@@ -1078,25 +1078,18 @@ def wasserstein_barycenter(
     """
     expert_mean, expert_log_var, share = _gaussian_averaging_inputs(mean, log_var, mask, weights)
     joint_mean = (share * expert_mean).sum(dim=0)
-    # Sum the standard deviations in log space, shifted by the largest weighted log-std so exp() cannot overflow.
+    # Sum share * std in log space so exp() cannot overflow. Zero shares and zero stds give -inf terms that add nothing.
     log_std = 0.5 * expert_log_var
-    weighted = share > 0
-    peak = torch.where(weighted, log_std, torch.full_like(log_std, -math.inf)).amax(dim=0).detach()
-    # The shift cancels out, so any finite value works; this avoids inf - inf.
-    peak = torch.where(torch.isfinite(peak), peak, torch.zeros_like(peak))
-    exponent = log_std - peak
-    weighted_total = (share * torch.exp(torch.where(weighted, exponent, torch.full_like(exponent, -math.inf)))).sum(0)
-    # A zero-share expert adds nothing to the value, but its weight derivative is exp(exponent) / total. Cap its
-    # exponent relative to the total so that derivative stays finite; past the cap it is clipped but keeps its sign.
-    cap = 0.5 * math.log(torch.finfo(exponent.dtype).max)
-    limit = torch.log(weighted_total.detach()) + cap
-    exponent = torch.where(weighted, exponent, torch.minimum(exponent, limit))
-    total = (share * torch.exp(exponent)).sum(dim=0)
-    # The total is 0 only when every weighted std is 0. Take the log of 1 there so backward stays finite, and let
-    # the floor below set the value. Positive totals, including subnormal ones, are used as they are.
-    positive = total > 0
-    log_total = torch.log(torch.where(positive, total, torch.ones_like(total)))
-    joint_log_std = torch.where(positive, peak + log_total, torch.full_like(total, -math.inf))
+    terms = torch.log(share.detach()) + log_std
+    empty = (terms == -math.inf).all(dim=0)
+    joint_log_std = torch.logsumexp(torch.where(empty, torch.zeros_like(terms), terms), dim=0)
+    joint_log_std = torch.where(empty, torch.full_like(joint_log_std, -math.inf), joint_log_std)
+    # The weight derivative is std_i / total for every present expert, including zero-share ones (#622). Add it as a
+    # zero-valued term, capped so it stays finite.
+    cap = 0.5 * math.log(torch.finfo(log_std.dtype).max)
+    ratio = torch.where(empty, torch.zeros_like(log_std), log_std - joint_log_std)
+    share_grad = torch.exp(ratio.clamp_max(cap)).detach()
+    joint_log_std = joint_log_std + ((share - share.detach()) * share_grad).sum(dim=0)
     return joint_mean.to(mean.dtype), (2.0 * joint_log_std.clamp_min(math.log(1e-8))).to(mean.dtype)
 
 

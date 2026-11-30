@@ -120,7 +120,7 @@ def test_barycenter_zero_weight_expert_with_large_log_var_stays_finite():
 
 
 def test_barycenter_zero_weight_gradient_stays_finite_with_a_tiny_total():
-    # The shifted total is about 1e-26 here, so exp(exponent) / total overflowed float32 for the zero-weight expert.
+    # The zero-weight expert's derivative std_0 / total is about e^100, past float32's range. It must stay finite.
     log_var = torch.tensor([[[200.0]], [[120.0]], [[0.0]]])
     weights = torch.tensor([0.0, 1e-30, 1.0], requires_grad=True)
 
@@ -134,7 +134,7 @@ def test_barycenter_zero_weight_gradient_stays_finite_with_a_tiny_total():
 
 
 def test_barycenter_keeps_a_subnormal_total():
-    # The shifted total is about 1.2e-308, below float64's smallest normal number, and must not be clamped.
+    # The first expert's term is about 1.2e-308, below float64's smallest normal number, and must not be dropped.
     log_var = torch.tensor([[[1418.0]], [[0.0]]], dtype=torch.float64)
     weights = torch.tensor([1e-310, 1.0], dtype=torch.float64, requires_grad=True)
 
@@ -144,6 +144,42 @@ def test_barycenter_keeps_a_subnormal_total():
     expected = 2.0 * math.log(1e-310 * math.exp(709.0) + 1.0)
     torch.testing.assert_close(fused_log_var, torch.full_like(fused_log_var, expected))
     assert torch.isfinite(weights.grad).all()
+
+
+def test_barycenter_keeps_a_tiny_share_of_a_large_std():
+    # A tiny share times a large std is still a positive term: 1.4e-45 * e^88 is about e^-15.3, next to e^-16.
+    log_var = torch.tensor([[[176.0]], [[-32.0]]])
+    weights = torch.tensor([1e-45, 1.0])
+
+    _, fused_log_var = wasserstein_barycenter(torch.zeros(2, 1, 1), log_var, weights=weights)
+
+    share = torch.tensor(1e-45).item()
+    expected = 2.0 * math.log(share * math.exp(88.0) + math.exp(-16.0))
+    torch.testing.assert_close(fused_log_var, torch.full_like(fused_log_var, expected))
+
+
+def test_barycenter_log_var_gradient_stays_finite_with_a_subnormal_share():
+    # The log-variance gradient is each expert's fraction of the total std, here about [0.02185, 0.97815].
+    log_var = torch.tensor([[[1400.0]], [[-20.0]]], dtype=torch.float64, requires_grad=True)
+    weights = torch.tensor([1e-310, 1.0], dtype=torch.float64)
+
+    _, fused_log_var = wasserstein_barycenter(torch.zeros(2, 1, 1, dtype=torch.float64), log_var, weights=weights)
+    fused_log_var.sum().backward()
+
+    first = 1e-310 * math.exp(700.0)
+    fraction = first / (first + math.exp(-10.0))
+    expected = torch.tensor([fraction, 1.0 - fraction], dtype=torch.float64).reshape(2, 1, 1)
+    torch.testing.assert_close(log_var.grad, expected)
+
+
+def test_barycenter_propagates_nan_from_a_weighted_expert():
+    # A positively weighted expert with a NaN log-variance must give NaN, not a confident floor value.
+    log_var = torch.tensor([[[float("nan")]], [[0.0]]])
+    mask = torch.ones(2, 1, dtype=torch.bool)
+
+    _, fused_log_var = wasserstein_barycenter(torch.zeros(2, 1, 1), log_var, mask)
+
+    assert torch.isnan(fused_log_var).all()
 
 
 def test_barycenter_zero_std_experts_hit_the_floor():
