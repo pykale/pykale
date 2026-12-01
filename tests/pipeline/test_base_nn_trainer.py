@@ -152,6 +152,24 @@ class TestCNNTransformerTrainer:
         assert isinstance(loss, torch.Tensor)
         assert isinstance(log_metrics, dict)
 
+    def test_compute_loss_with_few_classes(self):
+        # Regression test: top-k accuracy must not crash when num_classes < 5.
+        for num_classes in (2, 3, 4, 5):
+            model = CNNTransformerTrainer(
+                feature_extractor=torch.nn.Identity(),
+                task_classifier=torch.nn.Linear(4, num_classes),
+                lr_milestones=[1],
+                lr_gamma=0.1,
+                optimizer={"type": "SGD", "optim_params": {}},
+                max_epochs=1,
+            )
+            x = torch.zeros(2, 4)
+            y = torch.tensor([0, 1], dtype=torch.long)
+            loss, metrics = model.compute_loss((x, y))
+            assert isinstance(loss, torch.Tensor)
+            assert "valid_top1_acc" in metrics
+            assert "valid_top5_acc" in metrics
+
     def test_configure_optimizers_with_default(self, trainer):
         # Test default SGD optimizer configuration. Return a configured SGD optimizer.
         trainer._adapt_lr = False

@@ -18,6 +18,7 @@ Named-input fusion is adapted from https://github.com/pykale/cancer. Gaussian av
 adapted from https://github.com/pykale/cardiac.
 """
 
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -962,9 +963,12 @@ def _gaussian_averaging_inputs(
     present = _gaussian_presence(mean, log_var, mask)
     dtype = torch.promote_types(mean.dtype, torch.float32)
     share = _gaussian_share(present, weights, dtype).unsqueeze(-1)
-    # A zero share must suppress absent NaNs as well as their gradients.
-    mean = torch.where(share > 0, mean.to(dtype), torch.zeros((), dtype=dtype, device=mean.device))
-    log_var = torch.where(share > 0, log_var.to(dtype), torch.zeros((), dtype=dtype, device=mean.device))
+    # A zero share must suppress absent NaNs and their gradients. A present expert with a zero weight keeps its
+    # finite parameters, so its weight gets the correct gradient and can move away from zero (#622).
+    finite = torch.isfinite(mean) & torch.isfinite(log_var)
+    keep = (share > 0) | (present.unsqueeze(-1) & finite)
+    mean = torch.where(keep, mean.to(dtype), torch.zeros((), dtype=dtype, device=mean.device))
+    log_var = torch.where(keep, log_var.to(dtype), torch.zeros((), dtype=dtype, device=mean.device))
     return mean, log_var, share
 
 
@@ -1074,8 +1078,19 @@ def wasserstein_barycenter(
     """
     expert_mean, expert_log_var, share = _gaussian_averaging_inputs(mean, log_var, mask, weights)
     joint_mean = (share * expert_mean).sum(dim=0)
-    joint_std = (share * torch.exp(0.5 * expert_log_var)).sum(dim=0)
-    return joint_mean.to(mean.dtype), (2.0 * torch.log(joint_std.clamp_min(1e-8))).to(mean.dtype)
+    # Sum share * std in log space so exp() cannot overflow. Zero shares and zero stds give -inf terms that add nothing.
+    log_std = 0.5 * expert_log_var
+    terms = torch.log(share.detach()) + log_std
+    empty = (terms == -math.inf).all(dim=0)
+    joint_log_std = torch.logsumexp(torch.where(empty, torch.zeros_like(terms), terms), dim=0)
+    joint_log_std = torch.where(empty, torch.full_like(joint_log_std, -math.inf), joint_log_std)
+    # The weight derivative is std_i / total for every present expert, including zero-share ones (#622). Add it as a
+    # zero-valued term, capped so it stays finite.
+    cap = 0.5 * math.log(torch.finfo(log_std.dtype).max)
+    ratio = torch.where(empty, torch.zeros_like(log_std), log_std - joint_log_std)
+    share_grad = torch.exp(ratio.clamp_max(cap)).detach()
+    joint_log_std = joint_log_std + ((share - share.detach()) * share_grad).sum(dim=0)
+    return joint_mean.to(mean.dtype), (2.0 * joint_log_std.clamp_min(math.log(1e-8))).to(mean.dtype)
 
 
 def expert_groups(num_experts: int, num_groups: int) -> list[list[int]]:
