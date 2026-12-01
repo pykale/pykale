@@ -71,9 +71,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tests/test_data
-          key: ${{ runner.os }}-python${{ matrix.python-version }}-data-${{ hashFiles('tests/download_test_data.py') }}
+
+          # Bump the data hash to force a fresh cache, i.e., after changes to the data processing.
+          key: ${{ runner.os }}-python${{ matrix.python-version }}-data-20261201-${{ hashFiles('tests/download_test_data.py') }}
           restore-keys: |
-            ${{ runner.os }}-python${{ matrix.python-version }}-data-${{ hashFiles('tests/download_test_data.py') }}
+            ${{ runner.os }}-python${{ matrix.python-version }}-data-20261201-${{ hashFiles('tests/download_test_data.py') }}
           # Use strict matching for the hash of download_test_data.py, as we want to update the cache whenever the file changes.
 
       - name: Download test data
