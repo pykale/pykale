@@ -26,7 +26,6 @@ from torch import Tensor
 from torch.nn import CrossEntropyLoss, ModuleList
 from torch.optim.optimizer import Optimizer
 from torch_geometric.loader import DataLoader
-from torch_sparse import SparseTensor
 
 from kale.embed.model_lib.mogonet import MogonetGCN
 from kale.loaddata.multiomics_datasets import SparseMultiomicsDataset
@@ -98,9 +97,7 @@ class MultiomicsTrainer(pl.LightningModule):
 
         return optimizers
 
-    def forward(
-        self, x: List[Tensor], adj_t: List[SparseTensor], multimodal: bool = False
-    ) -> Union[Tensor, List[Tensor]]:
+    def forward(self, x: List[Tensor], adj_t: List[Tensor], multimodal: bool = False) -> Union[Tensor, List[Tensor]]:
         """Same as :meth:`torch.nn.Module.forward()`.
 
         Raises:

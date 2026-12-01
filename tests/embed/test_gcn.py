@@ -1,5 +1,6 @@
 import torch
 import torch.nn.functional as F
+from torch_geometric.utils import to_torch_csr_tensor
 
 from kale.embed.gcn import GCNEncoder, MolecularGCN
 from tests.helpers.mock_graph import create_mock_batch_graph
@@ -33,12 +34,10 @@ def test_gcn_encoder():
     x = torch.randn(N1 + N2, 8)
     batch = torch.tensor([0 for _ in range(N1)] + [1 for _ in range(N2)])
     edge_index = torch.tensor([[0, 0, 0, 1, 2, 3, 3, 5, 7, 8], [1, 2, 3, 0, 0, 0, 2, 6, 6, 0]], dtype=torch.long)
-    row, col = edge_index
-    from torch_sparse import SparseTensor
 
-    adj = SparseTensor(row=row, col=col, value=None, sparse_sizes=(9, 9))
+    adj_t = to_torch_csr_tensor(edge_index.flip(0), size=(9, 9))
 
     out1 = gcn_encoder(x, edge_index, batch)
     assert out1.size() == (2, 32)
-    # assert the consistency between types of LongTensor and SparseTensor.
-    assert torch.allclose(gcn_encoder(x, adj.t(), batch), out1, atol=1e-6)
+    # assert the consistency between edge_index (LongTensor) and sparse adjacency inputs.
+    assert torch.allclose(gcn_encoder(x, adj_t, batch), out1, atol=1e-6)

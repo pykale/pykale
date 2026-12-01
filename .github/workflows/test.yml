@@ -58,7 +58,6 @@ jobs:
           pip install pyparsing==3.2.0
           pip install "numpy>=2.0.0"
           pip install torch==2.12.0 torchvision==0.27.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install torch_sparse==0.6.18 -f https://data.pyg.org/whl/torch-2.12.0+cpu.html
           pip install torch_geometric==2.8.1
         shell: bash -l {0}
 

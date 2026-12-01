@@ -20,13 +20,12 @@ from typing import List, Optional, Union
 
 import torch
 import torch.nn.functional as F
-import torch_sparse
 from torch import Tensor
 from torch.nn import Module, Parameter
 from torch.nn.init import xavier_normal_
 from torch_geometric.nn.aggr import Aggregation
 from torch_geometric.nn.conv import MessagePassing
-from torch_sparse import SparseTensor
+from torch_geometric.utils import spmm
 
 
 class MogonetGCNConv(MessagePassing):
@@ -77,8 +76,8 @@ class MogonetGCNConv(MessagePassing):
         if self.bias is not None:
             self.bias.data.fill_(0.0)
 
-    def forward(self, x: Tensor, edge_index: SparseTensor) -> Tensor:
-        # The format of edge_index is SparseTensor which performs fast sparse-matrix multiplication
+    def forward(self, x: Tensor, edge_index: Tensor) -> Tensor:
+        # edge_index is a torch sparse adjacency matrix, so propagate() uses fast sparse-matrix multiplication
         x = torch.mm(x, self.weight)
         out = self.propagate(edge_index, x=x)
         return out
@@ -87,9 +86,9 @@ class MogonetGCNConv(MessagePassing):
         r"""Construct messages from node :math:`j` to node :math:`i` for each edge in ``edge_index``."""
         return x_j
 
-    def message_and_aggregate(self, adj_t: Union[SparseTensor, Tensor], x: Tensor) -> Tensor:
+    def message_and_aggregate(self, adj_t: Tensor, x: Tensor) -> Tensor:
         r"""Fuse computations of :func:`message` and :func:`aggregate` into a single function."""
-        return torch_sparse.matmul(adj_t, x, reduce=self.aggr)
+        return spmm(adj_t, x, reduce=self.aggr)
 
     def update(self, aggr_out: Tensor) -> Tensor:
         r"""Update node embeddings for each node :math:`i \in \mathcal{V}`."""
@@ -115,7 +114,7 @@ class MogonetGCN(Module):
         self.conv3 = MogonetGCNConv(hidden_channels[1], hidden_channels[2])
         self.dropout = dropout
 
-    def forward(self, x: Tensor, edge_index: SparseTensor) -> Tensor:
+    def forward(self, x: Tensor, edge_index: Tensor) -> Tensor:
         x = self.conv1(x, edge_index)
         x = F.leaky_relu(x, 0.25)
         x = F.dropout(x, p=self.dropout, training=self.training)
