@@ -22,7 +22,7 @@ import pandas as pd
 import torch
 import torch.nn.functional as F
 from torch_geometric.data import Data, Dataset, download_url, extract_zip
-from torch_sparse import SparseTensor
+from torch_geometric.utils import to_torch_csr_tensor
 
 from kale.evaluate.metrics import calculate_distance, DistanceMetric
 from kale.loaddata.graph_access import load_graph_data
@@ -146,7 +146,8 @@ class MultiomicsDataset(Dataset):
             full_labels = full_labels if self._target_pre_transform is None else self._target_pre_transform(full_labels)
 
             edge_index, edge_weight = self.get_adjacency_info(full_data)
-            adj_t = SparseTensor(row=edge_index[0], col=edge_index[1], value=edge_weight)
+            num_nodes = full_data.shape[0]
+            adj_t = to_torch_csr_tensor(edge_index, edge_weight, size=(num_nodes, num_nodes))
 
             data = Data(
                 x=full_data,
@@ -323,12 +324,14 @@ class SparseMultiomicsDataset(MultiomicsDataset):
 
         # Add adjacency matrices to the data object
         edge_index_train, edge_weight_train = self._get_adjacency_info(data.x[data.train_idx], train=True)
-        adj_t_train = SparseTensor(row=edge_index_train[0], col=edge_index_train[1], value=edge_weight_train)
+        num_train = len(data.train_idx)
+        num_nodes = num_train + len(data.test_idx)
+        adj_t_train = to_torch_csr_tensor(edge_index_train, edge_weight_train, size=(num_train, num_train))
 
         edge_index, edge_weight = self._get_adjacency_info(
             data.x[data.train_idx], test_data=data.x[data.test_idx], train=False
         )
-        adj_t = SparseTensor(row=edge_index[0], col=edge_index[1], value=edge_weight)
+        adj_t = to_torch_csr_tensor(edge_index, edge_weight, size=(num_nodes, num_nodes))
 
         data.edge_index = edge_index
         data.edge_weight = edge_weight

@@ -1,7 +1,7 @@
 import pytest
 import torch
 from torch_geometric.data import Data
-from torch_sparse import SparseTensor
+from torch_geometric.utils import to_torch_csr_tensor
 
 from kale.embed.model_lib.mogonet import MogonetGCN, MogonetGCNConv
 
@@ -11,7 +11,7 @@ def test_data():
     x = torch.Tensor([[0.0, 0.1], [0.2, 0.3], [0.4, 0.5]])
     edge_index = torch.tensor([[0, 1, 2, 2], [1, 0, 1, 2]])
     edge_weight = torch.tensor([0.5, 0.2, 0.3, 0.4])
-    adj_t = SparseTensor(row=edge_index[0], col=edge_index[1], value=edge_weight)
+    adj_t = to_torch_csr_tensor(edge_index, edge_weight, size=(3, 3))
 
     return Data(x=x, edge_index=edge_index, adj_t=adj_t)
 
@@ -71,6 +71,8 @@ def test_mogonet_gcn_conv_output(test_data):
     # Test the message_and_aggregate function
     agg = conv.message_and_aggregate(adj_t, x)
     assert agg.shape == (num_samples, in_channels)
+    # Sparse aggregation must match the dense product A @ x
+    assert torch.allclose(agg, adj_t.to_dense() @ x)
 
     # Test the update function
     aggr_out = torch.randn(num_samples, out_channels)
