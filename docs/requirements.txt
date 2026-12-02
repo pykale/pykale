@@ -13,7 +13,7 @@ nbsphinx-link
 numpy
 
 pandas
-pillow>=12.3.0
+pillow>=13.0.0
 pwlf
 pydicom
 PyTDC<=0.3.6
