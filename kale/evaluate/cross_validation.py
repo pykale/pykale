@@ -27,7 +27,7 @@ from sklearn.model_selection._validation import (
     _warn_or_raise_about_fit_failures,
 )
 from sklearn.preprocessing import OneHotEncoder
-from sklearn.utils._array_api import device, get_namespace
+from sklearn.utils._array_api import get_namespace_and_device
 from sklearn.utils._indexing import _safe_indexing
 from sklearn.utils._param_validation import HasMethods, StrOptions, validate_params
 from sklearn.utils.metaestimators import _safe_split
@@ -103,8 +103,7 @@ def _fit_and_score(
     """
     # xp is a drop-in replacement for numpy to be compatible with other libraries
     # like numpy cupy, torch, etc.
-    xp, _ = get_namespace(x)
-    x_device = device(x)
+    xp, _, x_device = get_namespace_and_device(x)
 
     train, test = xp.asarray(train, device=x_device), xp.asarray(test, device=x_device)
 
