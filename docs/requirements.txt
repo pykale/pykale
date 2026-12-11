@@ -16,7 +16,7 @@ pandas
 pillow>=12.3.0
 pwlf
 pydicom
-PyTDC<=0.3.6
+PyTDC<=1.1.15
 pytorch-lightning
 rdkit
 recommonmark
