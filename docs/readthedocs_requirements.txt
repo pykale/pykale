@@ -1,0 +1,14 @@
+# The docs are mostly built from setup.py.
+# Packages in this file are torch or Read the Docs specific
+# torch, torch-geometric and torchvision are added here to ensure CPU wheels are used.
+--extra-index-url https://download.pytorch.org/whl/cpu # torch, torch-geometric and torchvision all use this index
+
+nbsphinx
+nbsphinx-link
+recommonmark
+sphinx==8.1.3 # 8.1.3 works with nbsphinx and should be updated if nbsphinx is updated.
+sphinx-markdown-tables
+sphinx-rtd-theme
+torch<2.16.0  # keep the cap in line with setup.py
+torch-geometric # not installed by setup.py
+torchvision
