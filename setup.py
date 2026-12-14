@@ -5,7 +5,8 @@ from os import path
 
 from setuptools import find_packages, setup
 
-# Dependencies with options for different user needs. If updating this, you may need to update docs/requirements.txt too.
+# Dependencies with options for different user needs.
+# If updating any torch-related packages, you may need to update docs/readthedocs_requirements.txt too.
 # If option names are changed, you need to update the installation guide at docs/source/installation.md respectively.
 # Not all have a min-version specified, which is not uncommon. Specify when known or necessary (e.g. errors).
 # The recommended practice is to install PyTorch from the official website to match the hardware first.
@@ -22,7 +23,7 @@ install_requires = [
     "scipy>=1.13.0",  # scipy 1.14.0 supports python 3.10+
     "scikit-learn>=1.6.1",
     "tensorly>=0.5.1",  # in factorization and model_weights API only
-    "torch<2.13.0",  # also change the version in the test.yaml when changing this next time, and update the pytorch version in the bindingdb_deepdta tutorial notebook
+    "torch<2.16.0",  # also change the version in the test.yaml when changing this next time, and update the pytorch version in the bindingdb_deepdta tutorial notebook
     "torchvision>=0.12.0",  # in download, sampler (NON-ideal), and vision API only
 ]
 
@@ -126,7 +127,7 @@ setup(
         "Source": "https://github.com/pykale/pykale",
     },
     packages=find_packages(exclude=("docs", "examples", "tests")),
-    python_requires=">=3.11,<3.13",
+    python_requires=">=3.11,<3.14",
     install_requires=install_requires,
     extras_require={
         "graph": graph_requires,
@@ -145,6 +146,9 @@ setup(
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
         "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
         "Topic :: Scientific/Engineering :: Artificial Intelligence",
         "Topic :: Scientific/Engineering :: Medical Science Apps.",
         "Topic :: Software Development :: Libraries",

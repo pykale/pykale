@@ -3,8 +3,7 @@ import torch
 import torch.nn as nn
 from torch_geometric.nn import GCNConv, global_max_pool
 from torch_geometric.nn.conv import MessagePassing
-from torch_geometric.utils import add_remaining_self_loops
-from torch_scatter import scatter_add
+from torch_geometric.utils import add_remaining_self_loops, scatter
 
 
 class GCNEncoderLayer(MessagePassing):
@@ -83,7 +82,7 @@ class GCNEncoderLayer(MessagePassing):
         edge_index, edge_weight = add_remaining_self_loops(edge_index, edge_weight, fill_value, num_nodes)
 
         row, col = edge_index
-        deg = scatter_add(edge_weight, col, dim=0, dim_size=num_nodes)
+        deg = scatter(src=edge_weight, index=col, dim=0, dim_size=num_nodes)
         deg_inv_sqrt = deg.pow(-0.5)
         deg_inv_sqrt[deg_inv_sqrt == float("inf")] = 0
 

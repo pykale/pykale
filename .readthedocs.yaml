@@ -22,4 +22,9 @@ build:
 # See https://docs.readthedocs.io/en/stable/guides/reproducible-builds.html
 python:
   install:
-    - requirements: docs/requirements.txt
+    - requirements: docs/readthedocs_requirements.txt
+    # Install PyKale so the docs use the same dependencies as `pip install pykale[full]`
+    - method: pip
+      path: .
+      extra_requirements:
+        - full
