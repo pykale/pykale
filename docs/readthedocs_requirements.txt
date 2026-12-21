@@ -9,6 +9,6 @@ recommonmark
 sphinx==8.1.3 # 8.1.3 works with nbsphinx and should be updated if nbsphinx is updated.
 sphinx-markdown-tables
 sphinx-rtd-theme
-torch<2.16.0  # keep the cap in line with setup.py
+torch<2.17.0  # keep the cap in line with setup.py
 torch-geometric # not installed by setup.py
 torchvision
